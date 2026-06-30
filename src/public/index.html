@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PSA Cert Watch</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>🛡️ PSA Cert Watch</h1>
+      <p class="tagline">
+        Monitoring marketplaces for PSA-graded Pokémon cards by certificate
+        number &amp; card name.
+      </p>
+      <div class="actions">
+        <button id="scanBtn">Scan now</button>
+        <span id="status" class="status"></span>
+      </div>
+    </header>
+
+    <main>
+      <section id="statusPanel" class="card">
+        <h2>Status</h2>
+        <div id="statusBody" class="status-grid">Loading…</div>
+      </section>
+
+      <section class="card">
+        <h2>Watchlist</h2>
+        <form id="addForm" class="add-form">
+          <input
+            name="certNumber"
+            placeholder="PSA cert # (e.g. 12345678)"
+            inputmode="numeric"
+            required
+          />
+          <input
+            name="cardName"
+            placeholder="Card name (e.g. Charizard 1999 Base Set Holo #4)"
+            required
+          />
+          <input name="notes" placeholder="Notes (optional)" />
+          <button type="submit">Add</button>
+        </form>
+        <table id="watchTable">
+          <thead>
+            <tr>
+              <th>Cert #</th>
+              <th>Card</th>
+              <th>Notes</th>
+              <th>Active</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>
+          Matches
+          <span class="filters">
+            <select id="filterConfidence">
+              <option value="">all confidence</option>
+              <option value="high">high</option>
+              <option value="medium">medium</option>
+              <option value="low">low</option>
+            </select>
+            <select id="filterAck">
+              <option value="">all</option>
+              <option value="false">unreviewed</option>
+              <option value="true">reviewed</option>
+            </select>
+          </span>
+        </h2>
+        <div id="matches" class="matches">Loading…</div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Matches are leads, not proof. Verify the PSA certificate at
+        <a href="https://www.psacard.com/cert" target="_blank" rel="noopener"
+          >psacard.com/cert</a
+        >
+        and report suspected stolen property to law enforcement and the
+        marketplace.
+      </p>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
