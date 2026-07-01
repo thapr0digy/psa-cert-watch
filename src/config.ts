@@ -20,6 +20,21 @@ const Env = z.object({
 
   ENABLED_ADAPTERS: z.string().default("ebay,comc,pwcc,goldin,heritage"),
   SCRAPE_DELAY_MS: z.coerce.number().default(1500),
+
+  // Playwright / headless-browser scraping for client-rendered sites.
+  ENABLE_BROWSER: z
+    .string()
+    .default("true")
+    .transform((v) => v.toLowerCase() === "true"),
+  PLAYWRIGHT_HEADLESS: z
+    .string()
+    .default("true")
+    .transform((v) => v.toLowerCase() === "true"),
+  // Explicit path to a Chromium executable. When empty, we auto-detect a
+  // browser under PLAYWRIGHT_BROWSERS_PATH, else fall back to Playwright's
+  // bundled download.
+  PLAYWRIGHT_EXECUTABLE_PATH: z.string().optional(),
+  BROWSER_NAV_TIMEOUT_MS: z.coerce.number().default(30000),
   SCRAPE_USER_AGENT: z
     .string()
     .default(

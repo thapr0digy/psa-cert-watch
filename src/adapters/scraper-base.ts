@@ -30,6 +30,74 @@ export interface ScraperConfig {
   currency?: string;
   /** Optional note shown in status (e.g. "may require a headless browser"). */
   note?: string;
+  /**
+   * When true, render the page in a headless browser (Playwright) before
+   * parsing — required for sites that build their results client-side.
+   */
+  render?: boolean;
+  /** Selector to wait for when rendering. Defaults to selectors.item. */
+  waitFor?: string;
+  /** Number of incremental scrolls to trigger lazy-loaded results. */
+  scroll?: number;
+}
+
+/**
+ * Parse a rendered/static HTML search page into listings using a config's
+ * selectors. Shared by the static (cheerio) and browser (Playwright) adapters.
+ */
+export function parseListings(html: string, cfg: ScraperConfig): Listing[] {
+  const $ = cheerio.load(html);
+  const out: Listing[] = [];
+  const now = new Date().toISOString();
+  const absolute = (href: string): string => {
+    try {
+      return new URL(href, cfg.baseUrl).toString();
+    } catch {
+      return href;
+    }
+  };
+  $(cfg.selectors.item).each((_, el) => {
+    const node = $(el);
+    const title = node.find(cfg.selectors.title).first().text().trim();
+    const linkEl = node.find(cfg.selectors.link).first();
+    const href = linkEl.attr("href");
+    if (!title || !href) return;
+    const url = absolute(href);
+    const price = cfg.selectors.price
+      ? parsePrice(node.find(cfg.selectors.price).first().text())
+      : undefined;
+    const imgEl = cfg.selectors.image
+      ? node.find(cfg.selectors.image).first()
+      : undefined;
+    const imageUrl = imgEl
+      ? imgEl.attr("src") || imgEl.attr("data-src")
+      : undefined;
+    out.push({
+      source: cfg.name,
+      id: url,
+      title,
+      url,
+      price,
+      currency: price !== undefined ? cfg.currency ?? "USD" : undefined,
+      imageUrl: imageUrl ? absolute(imageUrl) : undefined,
+      fetchedAt: now,
+    });
+  });
+  return out;
+}
+
+/** Which queries an adapter should issue for the given context. */
+export function queriesFor(
+  cfg: Pick<ScraperConfig, "queryFrom">,
+  ctx: AdapterContext,
+): string[] {
+  const mode = cfg.queryFrom ?? "names";
+  const set = new Set<string>();
+  if (mode === "names" || mode === "both")
+    ctx.cardNames.forEach((n) => set.add(n));
+  if (mode === "certs" || mode === "both")
+    ctx.certNumbers.forEach((c) => set.add(c));
+  return [...set].filter(Boolean);
 }
 
 /**
@@ -55,20 +123,10 @@ export class ScraperAdapter implements Adapter {
     return null;
   }
 
-  private queriesFor(ctx: AdapterContext): string[] {
-    const mode = this.cfg.queryFrom ?? "names";
-    const set = new Set<string>();
-    if (mode === "names" || mode === "both")
-      ctx.cardNames.forEach((n) => set.add(n));
-    if (mode === "certs" || mode === "both")
-      ctx.certNumbers.forEach((c) => set.add(c));
-    return [...set].filter(Boolean);
-  }
-
   async search(ctx: AdapterContext): Promise<Listing[]> {
     const results: Listing[] = [];
     const seen = new Set<string>();
-    for (const query of this.queriesFor(ctx)) {
+    for (const query of queriesFor(this.cfg, ctx)) {
       const url = this.cfg.searchUrl(query);
       let html: string;
       try {
@@ -77,55 +135,14 @@ export class ScraperAdapter implements Adapter {
         ctx.log(`${this.name}: query "${query}" failed: ${String(err)}`);
         continue;
       }
-      const parsed = this.parse(html);
+      const parsed = parseListings(html, this.cfg);
       for (const listing of parsed) {
-        const key = `${listing.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (seen.has(listing.id)) continue;
+        seen.add(listing.id);
         results.push(listing);
       }
       ctx.log(`${this.name}: "${query}" -> ${parsed.length} listings`);
     }
     return results;
-  }
-
-  private parse(html: string): Listing[] {
-    const $ = cheerio.load(html);
-    const out: Listing[] = [];
-    const now = new Date().toISOString();
-    $(this.cfg.selectors.item).each((_, el) => {
-      const node = $(el);
-      const title = node.find(this.cfg.selectors.title).first().text().trim();
-      const linkEl = node.find(this.cfg.selectors.link).first();
-      const href = linkEl.attr("href");
-      if (!title || !href) return;
-      const url = this.absolute(href);
-      const price = this.cfg.selectors.price
-        ? parsePrice(node.find(this.cfg.selectors.price).first().text())
-        : undefined;
-      const imageUrl = this.cfg.selectors.image
-        ? node.find(this.cfg.selectors.image).first().attr("src") ||
-          node.find(this.cfg.selectors.image).first().attr("data-src")
-        : undefined;
-      out.push({
-        source: this.name,
-        id: url,
-        title,
-        url,
-        price,
-        currency: price !== undefined ? this.cfg.currency ?? "USD" : undefined,
-        imageUrl: imageUrl ? this.absolute(imageUrl) : undefined,
-        fetchedAt: now,
-      });
-    });
-    return out;
-  }
-
-  private absolute(href: string): string {
-    try {
-      return new URL(href, this.cfg.baseUrl).toString();
-    } catch {
-      return href;
-    }
   }
 }

@@ -1,4 +1,5 @@
 import { buildAdapters } from "./adapters/index.js";
+import { closeBrowser } from "./adapters/browser.js";
 import { createLogger } from "./logger.js";
 import { findMatches } from "./matcher.js";
 import { notify } from "./notify.js";
@@ -25,9 +26,11 @@ export function runScan(store: Store): Promise<RunReport> {
     log.info("scan already in progress; returning the in-flight run");
     return scanInFlight;
   }
-  scanInFlight = doScan(store).finally(() => {
-    scanInFlight = null;
-  });
+  scanInFlight = doScan(store)
+    .finally(() => closeBrowser())
+    .finally(() => {
+      scanInFlight = null;
+    });
   return scanInFlight;
 }
 
@@ -94,6 +97,10 @@ async function doScan(store: Store): Promise<RunReport> {
       });
     }
   }
+
+  // Release the headless browser (if any adapter launched it) before the
+  // matching/notify phase, which needs no browser.
+  await closeBrowser();
 
   // Match, dedupe against previously seen matches, and collect new ones.
   const candidates = findMatches(items, allListings);

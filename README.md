@@ -34,29 +34,51 @@ cert number in the listing so it can be looked up.
 
 ## Supported marketplaces
 
-| Adapter     | Source                        | Method        | Reliability |
-| ----------- | ----------------------------- | ------------- | ----------- |
-| `ebay`      | eBay                          | **Browse API** | High — recommended foundation |
-| `comc`      | COMC                          | HTML scrape   | Best-effort |
-| `pwcc`      | PWCC Marketplace              | HTML scrape   | Fragile (often client-rendered) |
-| `goldin`    | Goldin Auctions               | HTML scrape   | Fragile (often client-rendered) |
-| `heritage`  | Heritage Auctions             | HTML scrape   | Best-effort |
-| `mercari`   | Mercari                       | HTML scrape   | Fragile (client-rendered) |
-| `tcgplayer` | TCGplayer                     | HTML scrape   | Fragile (client-rendered) |
-| `facebook`  | Facebook Marketplace          | _stub_        | Requires authenticated browser (not implemented) |
+| Adapter     | Source                        | Method             | Reliability |
+| ----------- | ----------------------------- | ------------------ | ----------- |
+| `ebay`      | eBay                          | **Browse API**     | High — recommended foundation |
+| `comc`      | COMC                          | Static HTML scrape | Best-effort |
+| `heritage`  | Heritage Auctions             | Static HTML scrape | Best-effort |
+| `pwcc`      | PWCC Marketplace              | **Headless browser** | Best-effort |
+| `goldin`    | Goldin Auctions               | **Headless browser** | Best-effort |
+| `mercari`   | Mercari                       | **Headless browser** | Best-effort |
+| `tcgplayer` | TCGplayer                     | **Headless browser** | Best-effort |
+| `facebook`  | Facebook Marketplace          | _stub_             | Requires authenticated browser (not implemented) |
 
-**On scrapers:** the scraper adapters fetch each site's server-rendered search
-page and parse it with CSS selectors. Many of these sites render results
-client-side (the initial HTML has no listings) or actively block bots, so those
-adapters may return zero results until you point them at a headless browser
-(e.g. Playwright). The eBay adapter uses a real API and is the most reliable —
-**enable eBay first.** Selectors live in
+**On scrapers.** Two scraping strategies are used:
+
+- **Static** (`comc`, `heritage`) — fetch the server-rendered search page and
+  parse it with CSS selectors. Fast and cheap.
+- **Headless browser** (`pwcc`, `goldin`, `mercari`, `tcgplayer`) — these sites
+  build their results client-side, so a plain HTTP fetch returns an empty shell.
+  These adapters load the page in a real headless Chromium (Playwright), wait
+  for results to render, scroll to trigger lazy loading, then parse the rendered
+  HTML with the same selectors. Controlled by `ENABLE_BROWSER` (default on).
+
+The eBay adapter uses a real API and is still the most reliable — **enable eBay
+first.** Selectors and per-site render settings live in
 [`src/adapters/sites.ts`](src/adapters/sites.ts) and are easy to tune.
+
+### Headless browser setup
+
+Browser scraping needs a Chromium binary. Install it once:
+
+```bash
+npx playwright install chromium
+```
+
+The tool auto-detects a Chromium under `PLAYWRIGHT_BROWSERS_PATH` if one is
+preinstalled; otherwise set `PLAYWRIGHT_EXECUTABLE_PATH` to a specific binary,
+or let Playwright use its bundled download. Set `ENABLE_BROWSER=false` to turn
+off browser scraping entirely (the browser-backed adapters then self-disable and
+say so on the dashboard). `PLAYWRIGHT_HEADLESS` and `BROWSER_NAV_TIMEOUT_MS`
+tune headless mode and per-navigation timeout.
 
 ## Quick start
 
 ```bash
 npm install
+npx playwright install chromium   # for the headless-browser adapters
 cp .env.example .env        # then edit .env
 npm run build
 
@@ -128,23 +150,28 @@ src/
   notify.ts         Discord/Slack webhook notifiers
   server.ts         Express dashboard + REST API
   adapters/
-    index.ts        adapter registry
-    ebay.ts         eBay Browse API adapter
-    scraper-base.ts generic configurable HTML scraper
-    sites.ts        per-site scraper configs (selectors)
-    facebook.ts     stub (documents what a real impl needs)
-    http.ts         throttled fetch helpers
+    index.ts          adapter registry
+    ebay.ts           eBay Browse API adapter
+    scraper-base.ts   static (cheerio) scraper + shared parse/query helpers
+    browser.ts        shared headless Chromium manager (Playwright)
+    browser-scraper.ts Playwright scraper for client-rendered sites
+    sites.ts          per-site scraper configs (selectors + render flags)
+    facebook.ts       stub (documents what a real impl needs)
+    http.ts           throttled fetch helpers
   public/           dashboard (vanilla HTML/CSS/JS)
 ```
 
 Adding a marketplace is usually just a new entry in `sites.ts` (search URL +
-selectors). For sites with an API or that need a browser, implement the small
-`Adapter` interface in `src/types.ts` and register it in `adapters/index.ts`.
+selectors, plus `render: true` if the site is client-rendered — that routes it
+through the Playwright adapter automatically). For sites with an API, implement
+the small `Adapter` interface in `src/types.ts` and register it in
+`adapters/index.ts`.
 
 ## Limitations & notes
 
-- Scraper adapters are inherently brittle and some need a headless browser;
-  treat them as best-effort and lean on the eBay API.
+- Scraper adapters (static and browser-rendered) are inherently brittle:
+  selectors break when sites change markup, and anti-bot measures can block
+  headless traffic. Treat them as best-effort and lean on the eBay API.
 - Respect each site's Terms of Service and `robots.txt`, and keep request rates
   polite (`SCRAPE_DELAY_MS`). This tool is intended for legitimate
   loss-recovery / anti-theft use.

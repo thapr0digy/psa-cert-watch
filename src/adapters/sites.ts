@@ -1,14 +1,16 @@
+import type { Adapter } from "../types.js";
+import { BrowserScraperAdapter } from "./browser-scraper.js";
 import { ScraperAdapter, type ScraperConfig } from "./scraper-base.js";
 
 /**
  * Per-site scraper configurations.
  *
  * IMPORTANT: CSS selectors are the brittle part of any scraper — sites change
- * their markup and some render results entirely client-side (in which case the
- * server HTML we fetch contains no listings and these return zero results;
- * those need a headless browser such as Playwright). Treat the selectors below
- * as a starting point and tune them against live pages. Each config carries a
- * `note` describing its known limitations, surfaced on the dashboard.
+ * their markup. Sites that render results entirely client-side are marked
+ * `render: true` and go through the Playwright browser adapter (which loads the
+ * page, waits for results, and scrolls); the rest are fetched as static HTML.
+ * Treat the selectors below as a starting point and tune them against live
+ * pages. Each config carries a `note` surfaced on the dashboard.
  */
 const SITES: ScraperConfig[] = [
   {
@@ -41,7 +43,9 @@ const SITES: ScraperConfig[] = [
       image: "img",
     },
     queryFrom: "both",
-    note: "PWCC is largely client-rendered; may require a headless browser.",
+    render: true,
+    scroll: 2,
+    note: "Client-rendered; loaded via headless browser.",
   },
   {
     name: "goldin",
@@ -56,7 +60,9 @@ const SITES: ScraperConfig[] = [
       image: "img",
     },
     queryFrom: "both",
-    note: "Goldin is largely client-rendered; may require a headless browser.",
+    render: true,
+    scroll: 2,
+    note: "Client-rendered; loaded via headless browser.",
   },
   {
     name: "heritage",
@@ -90,7 +96,9 @@ const SITES: ScraperConfig[] = [
       image: "img",
     },
     queryFrom: "names",
-    note: "Mercari renders results client-side; a headless browser is usually required.",
+    render: true,
+    scroll: 3,
+    note: "Client-rendered / infinite scroll; loaded via headless browser.",
   },
   {
     name: "tcgplayer",
@@ -108,10 +116,14 @@ const SITES: ScraperConfig[] = [
       image: "img",
     },
     queryFrom: "names",
-    note: "TCGplayer is client-rendered; a headless browser or their API is required for results.",
+    render: true,
+    scroll: 2,
+    note: "Client-rendered; loaded via headless browser.",
   },
 ];
 
-export function buildScraperAdapters(): ScraperAdapter[] {
-  return SITES.map((cfg) => new ScraperAdapter(cfg));
+export function buildScraperAdapters(): Adapter[] {
+  return SITES.map((cfg) =>
+    cfg.render ? new BrowserScraperAdapter(cfg) : new ScraperAdapter(cfg),
+  );
 }
